@@ -9,3 +9,10 @@ entries:
       two median decode step durations decreased from 36.82 ms to 35.24 ms.
     model: DeepSeek V4.1 Flash
     hardware: [A5]
+  - category: feature
+    text: >-
+      The opt-in enable_deepinfer_dspark_sampler mode applies a 1024-token
+      candidate distribution to both DSpark proposals and target sampling
+      and uses the original Ascend DeepInfer verification kernel.
+    model: DeepSeek V4.1 Flash
+    hardware: [A5]

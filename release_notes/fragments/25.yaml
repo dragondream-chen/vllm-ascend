@@ -1,14 +1,5 @@
 pr: 25
 entries:
-  - category: performance
-    text: >-
-      Users running eager V2 pure top-p sampling on Ascend 950 can enable
-      enable_device_deepselect_top_p after installing DeepSelect and the optional
-      ModelRI bridge. On DeepSeek V4.1 Flash with 64 requests per decode rank,
-      DSpark3 synthetic acceptance length 3.25 and forced EPLB, the mean of
-      two median decode step durations decreased from 36.82 ms to 35.24 ms.
-    model: DeepSeek V4.1 Flash
-    hardware: [A5]
   - category: feature
     text: >-
       The opt-in enable_deepinfer_dspark_sampler mode applies a 1024-token

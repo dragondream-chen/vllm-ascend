@@ -86,14 +86,19 @@ class DeepInferSampler:
         from deepinfer_asc_sampler.asc.sampler import remap_draft_topk_tl
 
         self.topk = topk
-        self.fuse = fused_sample_tl
-        self.remap = remap_draft_topk_tl
         self.sampler = sampler
         self.states = sampler.sampling_states
         self.rejection = rejection
         self.steps = speculator.num_speculative_steps
         self.capacity = speculator.max_num_reqs
         self.vocab = speculator.vocab_size
+        # The first live request can run on just one DP rank. Compile every
+        # specialization before serving, while the other ranks are still loading
+        # the model, so they never wait for this JIT inside a collective.
+        self.target_kernel = fused_sample_tl(WIDTH, True, False, False, False, has_outside_mass=False)
+        self.proposal_kernel = fused_sample_tl(WIDTH, True, False, True, False, has_outside_mass=False)
+        self.verify_kernel = fused_sample_tl(WIDTH, True, True, False, False, has_outside_mass=True)
+        self.remap_kernel = remap_draft_topk_tl(WIDTH, self.vocab)
         dev = speculator.device
         # Padding receives separate scratch slots; a captured padded row never
         # overwrites a live request. The final row is an initialized dummy proposal.
@@ -124,20 +129,22 @@ class DeepInferSampler:
         tok = torch.empty(n, device=values.device, dtype=torch.int32)
         scratch = torch.empty((n, 2), device=values.device, dtype=torch.float32)
         aligned = local_ids = identity = outside = accepted = selected_p = None
+        proposal = draft_step is not None
+        kernel = self.proposal_kernel if proposal else self.target_kernel
         if verify is not None:
+            kernel = self.verify_kernel
             aligned = torch.empty_like(probs)
             local_ids = torch.empty_like(tok)
             identity = torch.empty_like(tok)
             outside = torch.empty(n, device=values.device, dtype=torch.uint32)
-            self.remap(WIDTH, self.vocab)(
+            self.remap_kernel(
                 self.ids, self.logp, self.tokens, ids, read, aligned, local_ids, identity, outside
             )
             accepted = torch.empty_like(tok, dtype=torch.bool)
             selected_p = torch.empty_like(temp)
         # Upstream maps target indices after sampling and draft indices inside
         # the kernel. This also preserves its tie order and fixed-point draws.
-        proposal = draft_step is not None
-        self.fuse(WIDTH, True, verify is not None, proposal, False, has_outside_mass=verify is not None)(
+        kernel(
             values,
             temp,
             p,

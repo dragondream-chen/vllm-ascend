@@ -106,11 +106,13 @@ class DeepInferSampler:
     def parameters(self, rows):
         temp = self.states.temperature.gpu[rows]
         k = self.states.top_k.gpu[rows]
-        greedy = temp == 0
+        # Match DeepInfer SamplingParams, including ties between maxima at
+        # near-zero temperature. A hard top-1 would change its seeded draw.
+        near_zero = temp < 1e-5
         return (
-            torch.where(greedy, 1.0, temp),
-            self.states.top_p.gpu[rows],
-            torch.where(greedy, 1, torch.where(k >= self.vocab, -1, k)).int(),
+            torch.where(near_zero, 1e-5, temp),
+            torch.where(near_zero, 1.0, self.states.top_p.gpu[rows]),
+            torch.where(near_zero | (k >= self.vocab), -1, k).int(),
             self.states.seeds.gpu[rows].contiguous().view(torch.uint64),
         )
 
@@ -172,8 +174,6 @@ class DeepInferSampler:
         return tokens.long()
 
     def prepare(self, logits, rows, reqs, host_reqs, pos, tokens, local, lengths):
-        if np.any(self.states.min_p.np[host_reqs] != 0):
-            raise ValueError("DeepInfer sampling supports temperature, top-p and top-k; min_p must be zero.")
         if np.any(self.sampler.needs_logits_processing[host_reqs]):
             logits = logits.to(torch.float32, copy=True)
             ctx = LogitsContext(
@@ -188,6 +188,14 @@ class DeepInferSampler:
             for processor in self.sampler.logits_processors:
                 logits = processor.apply(logits, ctx)
             self.sampler.thinking_budget_state.apply(logits, ctx)
+        if np.any(self.states.min_p.np[host_reqs] > 0):
+            # VA's warmup also exercises min-p. Apply its relative probability
+            # threshold in the original logit units before candidate selection.
+            logits = logits.float()
+            min_p = self.states.min_p.gpu[rows]
+            temp = self.states.temperature.gpu[rows].clamp_min(1e-5)
+            cutoff = logits.amax(dim=1) + min_p.log() * temp
+            logits = logits.masked_fill(logits < cutoff[:, None], -torch.inf)
         return logits
 
     def output_scores(self, logits, ids, probs, requested):

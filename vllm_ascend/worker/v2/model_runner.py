@@ -406,6 +406,10 @@ class NPUModelRunner(GPUModelRunner):
         if self.compilation_config.cudagraph_mode != CUDAGraphMode.NONE:
             self._start_dump_data()
         self.model_state.prompt_logprobs_worker = self.prompt_logprobs_worker
+        if self.ascend_config.enable_deepinfer_dspark_sampler and self.is_last_pp_rank:
+            from vllm_ascend.worker.v2.sample.deepinfer_sampler import install_deepinfer_sampler
+
+            install_deepinfer_sampler(self)
 
     @runtime_guard_sample_tokens
     def sample_tokens(self, grammar_output):

@@ -67,6 +67,15 @@ class AscendDSparkSpeculator(LmheadTPDraftSamplingMixin, DSparkSpeculator):
     # override, upstream sampling logic untouched).
     _lmhead_tp_sample_draft_supported = True
 
+    def _sample_logits(self, logits, idx_map, sample_pos, step, bias=None):
+        impl = getattr(self, "deepinfer_sampler", None)
+        if impl is None:
+            return super()._sample_logits(logits, idx_map, sample_pos, step, bias)
+        self._maybe_predict_acceptance(logits, idx_map, self._step_cols[step])
+        if bias is not None:
+            logits = logits + bias
+        return impl.proposal(logits, idx_map, sample_pos, step)
+
     def supports_batch_sharded_draft_logits(self) -> bool:
         # NPU draft-logits kernels index the cache by request state.
         return False

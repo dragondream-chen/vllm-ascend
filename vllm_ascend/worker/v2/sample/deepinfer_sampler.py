@@ -17,11 +17,9 @@ def install_deepinfer_sampler(runner):
 
     spec = runner.speculator
     if not isinstance(spec, AscendDSparkSpeculator) or not get_current_hardware_profile().supports(
-        HardwareCapability.DEEPSELECT_TOP_K_TOP_P
+        HardwareCapability.DEEPINFER_DSPARK_SAMPLER
     ):
         raise ValueError("DeepInfer DSpark sampling requires the Ascend 950 V2 DSpark worker.")
-    if runner.ascend_config.enable_device_deepselect_top_p:
-        raise ValueError("Select one of the DeepInfer sampler and the full-vocabulary Top-P filter.")
     if getattr(spec, "_draft_topk", None) or getattr(spec.model, "draft_id_to_target_id", None) is not None:
         raise ValueError("DeepInfer DSpark sampling requires a full, shared target and draft vocabulary.")
     if getattr(runner.sampler, "trace_replay_state", None) is not None or getattr(

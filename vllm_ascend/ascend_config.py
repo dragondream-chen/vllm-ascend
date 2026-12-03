@@ -696,7 +696,6 @@ class AscendConfig:
     enable_deepgemm_wo_projection: bool = False
     enable_deepgemm_c2_projection: bool = False
     enable_deepgemm_lmhead: bool = False
-    enable_device_deepselect_top_p: bool = False
     enable_deepinfer_dspark_sampler: bool = False
     enable_deepgemm_mqa_indexer: bool = False
     enable_pcp_embedding_lmhead_weight_sharding: bool = True

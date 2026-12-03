@@ -1,9 +1,7 @@
 import torch
 import torch_npu
-from vllm.v1.sample.ops.topk_topp_sampler import apply_top_k_top_p as upstream_filter
 from vllm.v1.sample.ops.topk_topp_sampler import apply_top_k_top_p_pytorch
 
-from vllm_ascend.ascend_config import get_ascend_config
 from vllm_ascend.device.hardware_profile import HardwareCapability, get_current_hardware_profile
 
 
@@ -38,25 +36,3 @@ apply_top_k_top_p = (
     if get_current_hardware_profile().supports(HardwareCapability.NPU_TOP_K_TOP_P)
     else _apply_top_k_top_p_pytorch
 )
-
-
-def apply_top_k_top_p_v2(logits, k, p, has_topp_only_rows=True):
-    # The same upstream shared filter also serves non-V2 callers. Install this
-    # wrapper only at the two V2 call sites, including speculative verification.
-    if (
-        p is not None
-        and logits.shape == (256, 129280)
-        and get_current_hardware_profile().supports(HardwareCapability.DEEPSELECT_TOP_K_TOP_P)
-    ):
-        try:
-            config = get_ascend_config()
-        except RuntimeError:
-            # Standalone use before worker initialization keeps the upstream path.
-            config = None
-        if config is not None and config.enable_device_deepselect_top_p and k is None:
-            from vllm_ascend.worker.v2.sample.device_top_p import try_device_top_p
-
-            result = try_device_top_p(logits, p)
-            if result is not None:
-                return result
-    return upstream_filter(logits, k, p, has_topp_only_rows=has_topp_only_rows)

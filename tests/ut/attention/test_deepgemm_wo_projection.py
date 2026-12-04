@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 
+import sys
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -31,7 +32,7 @@ def test_warmup_prepares_each_vendor_tile_once(monkeypatch, tmp_path):
     vendor = Mock()
     vendor._C.get_dry_run.return_value = False
     monkeypatch.setenv("DG_JIT_CACHE_DIR", str(tmp_path))
-    monkeypatch.setattr("vllm_ascend.ops.deepgemm.load_deepgemm", lambda: vendor)
+    monkeypatch.setitem(sys.modules, "vllm_ascend.third_party.deepgemm", SimpleNamespace(load_deepgemm=lambda: vendor))
     monkeypatch.setattr(torch.npu, "device", lambda _device: nullcontext())
     _warmup_wo_kernels.cache_clear()
     try:
